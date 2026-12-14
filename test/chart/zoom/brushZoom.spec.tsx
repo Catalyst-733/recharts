@@ -762,6 +762,29 @@ describe('Brush props in a chart with ZoomAndPan', () => {
       expect(zoomApi.viewport.x.end).toBeCloseTo(0.425);
       expect(onChange).toHaveBeenLastCalledWith({ startIndex: 2, endIndex: 4 });
     });
+
+    it('report the indexes maxZoom widens a range to, also when the viewport stays where it is', () => {
+      const onChange = vi.fn();
+      const { rerender } = render(
+        <ZoomedChart
+          zoom={<ZoomAndPan maxZoom={2} />}
+          brush={<Brush startIndex={2} endIndex={7} onChange={onChange} />}
+        />,
+      );
+      expect(zoomApi.viewport.x.start).toBeCloseTo(0.2);
+      expect(zoomApi.viewport.x.end).toBeCloseTo(0.7);
+
+      rerender(
+        <ZoomedChart
+          zoom={<ZoomAndPan maxZoom={2} />}
+          brush={<Brush startIndex={4} endIndex={5} onChange={onChange} />}
+        />,
+      );
+
+      expect(zoomApi.viewport.x.start).toBeCloseTo(0.2);
+      expect(zoomApi.viewport.x.end).toBeCloseTo(0.7);
+      expect(onChange.mock.calls).toEqual([[{ startIndex: 2, endIndex: 7 }]]);
+    });
   });
 
   describe('onChange', () => {

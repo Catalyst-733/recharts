@@ -450,15 +450,23 @@ export function BrushZoomEditor({
       if (target != null) {
         // The app already knows these indexes: they are its own props.
         reported.current = requested;
-        write(clampDimensionToMaxZoom(target, latest.current.maxZoom));
-        return;
+        const clamped = clampDimensionToMaxZoom(target, latest.current.maxZoom);
+        const current = readState()?.zoom.viewport[DIMENSION] ?? FULL_VIEWPORT;
+        if (!viewportsEqual(current, clamped)) {
+          write(clamped);
+          return;
+        }
+        /*
+         * `maxZoom` widened the range to the viewport there already is, so nothing renders again.
+         * The indexes it shows differ from the props: report them below.
+         */
       }
     }
     if (!sameIndexes(reported.current, next)) {
       reported.current = next;
       latest.current.onChange?.(next);
     }
-  }, [ready, shownStart, shownEnd, startIndex, endIndex, dataLength, positions, flipped, write]);
+  }, [ready, shownStart, shownEnd, startIndex, endIndex, dataLength, positions, flipped, readState, write]);
 
   const pixels = axisViewportToPixelWindow(viewport, rail.start, rail.length, rail.flipped);
   const brushWindow: BrushZoomWindow = {
