@@ -785,6 +785,61 @@ describe('Brush props in a chart with ZoomAndPan', () => {
       expect(zoomApi.viewport.x.end).toBeCloseTo(0.7);
       expect(onChange.mock.calls).toEqual([[{ startIndex: 2, endIndex: 7 }]]);
     });
+
+    it('leave a zoom from outside alone on a number axis while they stay the same', () => {
+      const values = [0, 1, 2, 3, 100, 7.3, 13.1, 0.7, 41.9, 66.6];
+      render(
+        <LineChart width={433} height={300} data={values.map(value => ({ x: value, uv: value }))}>
+          <XAxis dataKey="x" type="number" domain={[0, 100]} />
+          <Line dataKey="uv" isAnimationActive={false} />
+          <ZoomAndPan maxZoom={1000} />
+          <Brush dataKey="x" startIndex={1} endIndex={3} />
+          <Probe />
+        </LineChart>,
+      );
+
+      for (let step = 0; step < 50; step++) {
+        const start = 0.013 + step * 0.0137;
+        setViewport({ start, end: start + 0.137 + (step % 7) * 0.011 });
+        expect(zoomApi.viewport.x.start).toBeCloseTo(start, 9);
+      }
+    });
+
+    it('do not report the old indexes when an earlier child moves the viewport to the new ones first', () => {
+      const onChange = vi.fn();
+      function MoveViewport({ to }: { to: { start: number; end: number } }): null {
+        const { setViewport: set } = useZoom();
+        React.useLayoutEffect(() => set({ x: to }), [set, to]);
+        return null;
+      }
+      function Chart({
+        to,
+        startIndex,
+        endIndex,
+      }: {
+        to: { start: number; end: number };
+        startIndex: number;
+        endIndex: number;
+      }) {
+        return (
+          <LineChart width={400} height={300} data={data}>
+            <XAxis dataKey="name" />
+            <Line dataKey="uv" isAnimationActive={false} />
+            <ZoomAndPan maxZoom={10} />
+            <MoveViewport to={to} />
+            <Brush startIndex={startIndex} endIndex={endIndex} onChange={onChange} />
+            <Probe />
+          </LineChart>
+        );
+      }
+      const { rerender } = render(<Chart to={{ start: 0.2, end: 0.5 }} startIndex={2} endIndex={5} />);
+      onChange.mockClear();
+
+      rerender(<Chart to={{ start: 0.6, end: 0.9 }} startIndex={6} endIndex={9} />);
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(zoomApi.viewport.x.start).toBeCloseTo(0.6);
+    });
   });
 
   describe('onChange', () => {

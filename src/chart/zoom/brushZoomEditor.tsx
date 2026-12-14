@@ -96,6 +96,9 @@ type DataLayout = {
   ready: boolean;
 };
 
+/** Positions are fractions of the axis; this is far below a pixel and far above rounding errors. */
+const POSITION_TOLERANCE = 1e-9;
+
 function samePositions(a: ReadonlyArray<number> | null, b: ReadonlyArray<number> | null): boolean {
   if (a === b) {
     return true;
@@ -103,8 +106,17 @@ function samePositions(a: ReadonlyArray<number> | null, b: ReadonlyArray<number>
   if (a == null || b == null || a.length !== b.length) {
     return false;
   }
-  // `Object.is` so that two gaps (`NaN`) are equal.
-  return a.every((position, index) => Object.is(position, b[index]));
+  /*
+   * The positions come from the zoomed scale, so each zoom step can change their last bits. Only a
+   * difference larger than rounding is a change of the data. Two gaps (`NaN`) are equal.
+   */
+  return a.every((position, index) => {
+    const other = b[index];
+    if (other == null || Number.isNaN(position) || Number.isNaN(other)) {
+      return Number.isNaN(position) && other != null && Number.isNaN(other);
+    }
+    return Math.abs(position - other) <= POSITION_TOLERANCE;
+  });
 }
 
 function useDataLayout(): DataLayout {
@@ -428,7 +440,12 @@ export function BrushZoomEditor({
       applied.current = null;
       return;
     }
-    const next = { startIndex: shownStart, endIndex: shownEnd };
+    /*
+     * The indexes of the viewport in the store, not of this render: an earlier child may already have
+     * changed it in its own layout effect, and the render that shows it comes later.
+     */
+    const current = readState()?.zoom.viewport[DIMENSION] ?? FULL_VIEWPORT;
+    const next = indexesOfViewport(current, flipped, dataLength, positions);
     if (reported.current == null) {
       reported.current = next;
     }
@@ -446,19 +463,18 @@ export function BrushZoomEditor({
       const a = clampIndex(startIndex ?? 0, dataLength);
       const b = clampIndex(endIndex ?? dataLength - 1, dataLength);
       const requested = { startIndex: Math.min(a, b), endIndex: Math.max(a, b) };
+      // The app already knows these indexes: they are its own props.
+      reported.current = requested;
       const target = sameIndexes(next, requested) ? null : viewportOfIndexes(requested, flipped, dataLength, positions);
       if (target != null) {
-        // The app already knows these indexes: they are its own props.
-        reported.current = requested;
         const clamped = clampDimensionToMaxZoom(target, latest.current.maxZoom);
-        const current = readState()?.zoom.viewport[DIMENSION] ?? FULL_VIEWPORT;
         if (!viewportsEqual(current, clamped)) {
           write(clamped);
           return;
         }
         /*
-         * `maxZoom` widened the range to the viewport there already is, so nothing renders again.
-         * The indexes it shows differ from the props: report them below.
+         * The viewport is already there, so nothing renders again. If `maxZoom` widened it, the indexes
+         * it shows differ from the props: report them below.
          */
       }
     }
@@ -466,6 +482,7 @@ export function BrushZoomEditor({
       reported.current = next;
       latest.current.onChange?.(next);
     }
+    // `shownStart` and `shownEnd` are not read: they run the effect again when the viewport moves.
   }, [ready, shownStart, shownEnd, startIndex, endIndex, dataLength, positions, flipped, readState, write]);
 
   const pixels = axisViewportToPixelWindow(viewport, rail.start, rail.length, rail.flipped);
