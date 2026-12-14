@@ -678,6 +678,77 @@ describe('Brush props in a chart with ZoomAndPan', () => {
       expect(zoomApi.viewport.x.end).toBeCloseTo(0.03);
     });
 
+    it('keep a controlled range on its data points when data is appended, without reporting the moved indexes', () => {
+      const onChange = vi.fn();
+      function Controlled({ length }: { length: number }) {
+        const [range, setRange] = useState<BrushStartEndIndex>({ startIndex: 2, endIndex: 5 });
+        const longerData = Array.from({ length }, (_, i) => ({ name: `#${i}`, uv: 100 + i }));
+        return (
+          <LineChart width={400} height={300} data={longerData}>
+            <XAxis dataKey="name" />
+            <Line dataKey="uv" isAnimationActive={false} />
+            <ZoomAndPan />
+            <Brush
+              startIndex={range.startIndex}
+              endIndex={range.endIndex}
+              onChange={next => {
+                onChange(next);
+                setRange(next);
+              }}
+            />
+            <Probe />
+          </LineChart>
+        );
+      }
+      const { rerender } = render(<Controlled length={11} />);
+      expect(zoomApi.viewport.x.start).toBeCloseTo(0.2);
+
+      rerender(<Controlled length={21} />);
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(zoomApi.viewport.x.start).toBeCloseTo(0.1);
+      expect(zoomApi.viewport.x.end).toBeCloseTo(0.25);
+    });
+
+    it('apply to the new data when the data and the indexes change together', () => {
+      function NumberChart({
+        values,
+        startIndex,
+        endIndex,
+      }: {
+        values: number[];
+        startIndex: number;
+        endIndex: number;
+      }) {
+        return (
+          <LineChart width={400} height={300} data={values.map(value => ({ x: value, uv: 100 + value }))}>
+            <XAxis dataKey="x" type="number" domain={[0, 100]} />
+            <Line dataKey="uv" isAnimationActive={false} />
+            <ZoomAndPan maxZoom={1000} />
+            <Brush dataKey="x" startIndex={startIndex} endIndex={endIndex} />
+            <Probe />
+          </LineChart>
+        );
+      }
+      const { rerender } = render(<NumberChart values={[0, 1, 2, 3, 100]} startIndex={0} endIndex={4} />);
+
+      rerender(<NumberChart values={[0, 10, 20, 30, 100]} startIndex={1} endIndex={3} />);
+
+      expect(zoomApi.viewport.x.start).toBeCloseTo(0.1);
+      expect(zoomApi.viewport.x.end).toBeCloseTo(0.3);
+    });
+
+    it('stay where a wheel zoom moved them while the data stays the same', () => {
+      const onChange = vi.fn();
+      const { rerender } = render(<ZoomedChart brush={<Brush startIndex={2} endIndex={5} onChange={onChange} />} />);
+
+      setViewport({ start: 0.31, end: 0.7 });
+      rerender(<ZoomedChart brush={<Brush startIndex={2} endIndex={5} onChange={onChange} />} />);
+
+      expect(zoomApi.viewport.x).toEqual({ start: 0.31, end: 0.7 });
+      expect(onChange).toHaveBeenLastCalledWith({ startIndex: 3, endIndex: 7 });
+    });
+
     it('widen a range narrower than maxZoom allows, and report the indexes it shows', () => {
       const onChange = vi.fn();
       render(

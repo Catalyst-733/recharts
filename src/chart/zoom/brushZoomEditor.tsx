@@ -96,6 +96,17 @@ type DataLayout = {
   ready: boolean;
 };
 
+function samePositions(a: ReadonlyArray<number> | null, b: ReadonlyArray<number> | null): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (a == null || b == null || a.length !== b.length) {
+    return false;
+  }
+  // `Object.is` so that two gaps (`NaN`) are equal.
+  return a.every((position, index) => Object.is(position, b[index]));
+}
+
 function useDataLayout(): DataLayout {
   const data = useChartData();
   // The Brush edits the x viewport. Data points are along it only when the chart is horizontal.
@@ -106,11 +117,19 @@ function useDataLayout(): DataLayout {
   const axis = xAxes.find(xAxis => xAxis.id === axisId);
   const scale = useAppSelector(state => (axisId == null ? undefined : selectAxisScale(state, 'xAxis', axisId, false)));
   const isNumberAxis = isHorizontal && axis?.type === 'number';
-  const positions = useMemo(
+  const computed = useMemo(
     () => (isNumberAxis ? dataPositions(data, axis?.dataKey, scale) : null),
     [isNumberAxis, data, axis?.dataKey, scale],
   );
-  return { positions, ready: axisId == null || scale != null };
+  /*
+   * The scale changes with every zoom step, but the positions only change with the data or the axis
+   * domain. Keeping the same array while they are equal lets the positions tell when the data moved.
+   */
+  const stable = useRef(computed);
+  if (!samePositions(stable.current, computed)) {
+    stable.current = computed;
+  }
+  return { positions: stable.current, ready: axisId == null || scale != null };
 }
 
 /** Where data point `index` is along the rail, in pixels. */
@@ -382,54 +401,64 @@ export function BrushZoomEditor({
   const { startIndex: shownStart, endIndex: shownEnd } = shown;
 
   /*
-   * Reports the indexes whenever they change, whatever changed the viewport: the Brush, a gesture,
-   * `useZoom` or a chart with the same `syncId`. Declared before the effect below that applies the
-   * props, so that on mount it takes the indexes before the props move the viewport.
+   * What the `startIndex` and `endIndex` props were last applied to. When the props or the data change,
+   * the props are applied again, and the indexes the change moves the travellers to are not reported.
+   */
+  const applied = useRef<{
+    startIndex: number | undefined;
+    endIndex: number | undefined;
+    dataLength: number;
+    positions: ReadonlyArray<number> | null;
+    flipped: boolean;
+  } | null>(null);
+
+  /*
+   * One effect, so that applying the props always comes before reporting:
+   * - When the props or the data change, the viewport moves to `startIndex` and `endIndex`, but only
+   *   if the Brush shows other indexes. An app that passes back what `onChange` reported therefore
+   *   does not snap a smooth drag or a wheel zoom to the nearest data points.
+   * - Otherwise `onChange` reports the indexes whenever they change, whatever changed the viewport:
+   *   the Brush, a gesture, `useZoom` or a chart with the same `syncId`.
+   * Data can arrive a render after the props that go with it. Its positions then change, and the
+   * props are applied again to the data they were meant for.
    */
   useLayoutEffect(() => {
     if (!ready) {
       reported.current = null;
+      applied.current = null;
       return;
     }
     const next = { startIndex: shownStart, endIndex: shownEnd };
     if (reported.current == null) {
       reported.current = next;
-      return;
+    }
+    const layout = { startIndex, endIndex, dataLength, positions, flipped };
+    const previous = applied.current;
+    const layoutChanged =
+      previous == null ||
+      previous.startIndex !== startIndex ||
+      previous.endIndex !== endIndex ||
+      previous.dataLength !== dataLength ||
+      previous.positions !== positions ||
+      previous.flipped !== flipped;
+    applied.current = layout;
+    if (layoutChanged && dataLength > 0 && (startIndex != null || endIndex != null)) {
+      const a = clampIndex(startIndex ?? 0, dataLength);
+      const b = clampIndex(endIndex ?? dataLength - 1, dataLength);
+      const requested = { startIndex: Math.min(a, b), endIndex: Math.max(a, b) };
+      const target = sameIndexes(next, requested) ? null : viewportOfIndexes(requested, flipped, dataLength, positions);
+      if (target != null) {
+        // The app already knows these indexes: they are its own props.
+        reported.current = requested;
+        write(clampDimensionToMaxZoom(target, latest.current.maxZoom));
+        return;
+      }
     }
     if (!sameIndexes(reported.current, next)) {
       reported.current = next;
       latest.current.onChange?.(next);
     }
-  }, [ready, shownStart, shownEnd]);
-
-  /*
-   * Moves the viewport to `startIndex` and `endIndex` on mount and when they change, but only to indexes
-   * other than the ones the Brush shows. An app that passes back what `onChange` reported therefore
-   * does not snap a smooth drag or a wheel zoom to the nearest data points.
-   */
-  useLayoutEffect(() => {
-    if (!ready || dataLength === 0 || (startIndex == null && endIndex == null)) {
-      return;
-    }
-    const current = readState()?.zoom.viewport[DIMENSION];
-    if (current == null) {
-      return;
-    }
-    const { maxZoom: currentMaxZoom, positions: currentPositions } = latest.current;
-    const a = clampIndex(startIndex ?? 0, dataLength);
-    const b = clampIndex(endIndex ?? dataLength - 1, dataLength);
-    const requested = { startIndex: Math.min(a, b), endIndex: Math.max(a, b) };
-    if (sameIndexes(indexesOfViewport(current, flipped, dataLength, currentPositions), requested)) {
-      return;
-    }
-    const next = viewportOfIndexes(requested, flipped, dataLength, currentPositions);
-    if (next == null) {
-      return;
-    }
-    // The app already knows these indexes: they are its own props.
-    reported.current = requested;
-    write(clampDimensionToMaxZoom(next, currentMaxZoom));
-  }, [ready, startIndex, endIndex, dataLength, flipped, readState, write]);
+  }, [ready, shownStart, shownEnd, startIndex, endIndex, dataLength, positions, flipped, write]);
 
   const pixels = axisViewportToPixelWindow(viewport, rail.start, rail.length, rail.flipped);
   const brushWindow: BrushZoomWindow = {
