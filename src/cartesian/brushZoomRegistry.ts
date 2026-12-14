@@ -2,6 +2,7 @@ import type { ComponentType, MouseEvent, ReactNode, TouchEvent } from 'react';
 import { useContext, useLayoutEffect } from 'react';
 import { useSyncExternalStore } from 'use-sync-external-store/shim';
 import { RechartsReduxContext } from '../state/RechartsReduxContext';
+import type { OnBrushUpdate } from '../context/brushUpdateContext';
 
 /*
  * A Brush edits the zoom viewport instead of slicing the data when the chart has `ZoomAndPan`. The
@@ -46,6 +47,18 @@ export type BrushZoomEditorProps = {
   dataLength: number;
   /** How far the Brush may zoom in, as a zoom factor. */
   maxZoom: number;
+  /**
+   * The data indexes to show. The viewport moves to them when the Brush mounts and whenever they
+   * change to indexes other than the ones the Brush already shows.
+   */
+  startIndex?: number;
+  endIndex?: number;
+  /** An arrow key moves a traveller to the next data index that is a multiple of `gap`, or to the last one. */
+  gap: number;
+  /** Called with the data indexes nearest to the travellers whenever they change, whatever moved the viewport. */
+  onChange?: OnBrushUpdate;
+  /** Called with the data indexes nearest to the travellers when a drag of the slide or of a traveller ends. */
+  onDragEnd?: OnBrushUpdate;
   children: (brushWindow: BrushZoomWindow) => ReactNode;
 };
 

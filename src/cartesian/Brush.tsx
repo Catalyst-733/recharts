@@ -121,6 +121,9 @@ export interface BrushProps<DataPointType, DataValueType> extends DataConsumer<D
   /**
    * Number of data points to skip between chart refreshes.
    *
+   * In a chart with `ZoomAndPan`, dragging moves smoothly, and an arrow key moves a traveller to the
+   * next data index that is a multiple of `gap`, or to the last one.
+   *
    * @defaultValue 1
    */
   gap?: number;
@@ -135,11 +138,17 @@ export interface BrushProps<DataPointType, DataValueType> extends DataConsumer<D
   /**
    * The default start index of brush.
    * If the option is not set, the start index will be 0.
+   *
+   * In a chart with `ZoomAndPan`, the zoom viewport starts from this data point, and moves to it
+   * when the prop changes to an index the Brush does not already show.
    */
   startIndex?: number;
   /**
    * The default end index of brush.
    * If the option is not set, the end index will be calculated by the length of data.
+   *
+   * In a chart with `ZoomAndPan`, the zoom viewport ends at this data point, and moves to it
+   * when the prop changes to an index the Brush does not already show.
    */
   endIndex?: number;
   /**
@@ -167,11 +176,17 @@ export interface BrushProps<DataPointType, DataValueType> extends DataConsumer<D
   children?: ReactNode;
   /**
    * The handler of changing the active scope of brush.
+   *
+   * In a chart with `ZoomAndPan`, it receives the data indexes nearest to the edges of the zoom
+   * viewport, the lower one as `startIndex`, whenever they change: also when a gesture, `useZoom`
+   * or a chart with the same `syncId` moves the viewport.
    */
   onChange?: OnBrushUpdate;
   /**
    * The handler called when the user finishes dragging a traveller or the
    * brush slide, receiving the final startIndex and endIndex.
+   *
+   * In a chart with `ZoomAndPan`, these are the data indexes nearest to the edges of the zoom viewport.
    */
   onDragEnd?: OnBrushUpdate;
   /**
@@ -1262,7 +1277,7 @@ function BrushInternal(props: BrushInternalProps) {
  * moves smoothly between data points instead of slicing the data.
  */
 function BrushZoomMode(props: BrushInternalProps & { registration: BrushZoomRegistration }) {
-  const { registration, travellerWidth } = props;
+  const { registration, travellerWidth, startIndex, endIndex, gap, onChange, onDragEnd } = props;
   const dispatch = useAppDispatch();
   const chartData = useChartData();
   const brushDimensions = useAppSelector(selectBrushDimensions);
@@ -1291,7 +1306,18 @@ function BrushZoomMode(props: BrushInternalProps & { registration: BrushZoomRegi
   const { Editor, maxZoom } = registration;
   const { x, y, width } = brushDimensions;
   return (
-    <Editor x={x} width={width} travellerWidth={travellerWidth} dataLength={dataLength} maxZoom={maxZoom}>
+    <Editor
+      x={x}
+      width={width}
+      travellerWidth={travellerWidth}
+      dataLength={dataLength}
+      maxZoom={maxZoom}
+      startIndex={startIndex}
+      endIndex={endIndex}
+      gap={gap}
+      onChange={onChange}
+      onDragEnd={onDragEnd}
+    >
       {brushWindow => (
         <BrushLayout
           props={props}
@@ -1358,9 +1384,9 @@ export const defaultBrushProps = {
  *
  * In a chart with `ZoomAndPan`, the Brush edits the zoom viewport of the x axis instead of slicing the
  * data: its window follows the viewport however it changes, and dragging the window or its travellers
- * pans and zooms smoothly between data points, up to `maxZoom` of `ZoomAndPan`. The data stays whole,
- * so `startIndex`, `endIndex`, `gap`, `onChange` and `onDragEnd` have no effect there; read the
- * viewport with `useZoom` instead.
+ * pans and zooms smoothly between data points, up to `maxZoom` of `ZoomAndPan`. The data stays whole:
+ * `startIndex` and `endIndex` set the viewport, and `onChange` and `onDragEnd` report the data indexes
+ * nearest to its edges. Read the exact viewport with `useZoom`.
  *
  * @see {@link https://recharts.github.io/en-US/examples/BrushBarChart/ BarChart with Brush}
  * @see {@link https://recharts.github.io/en-US/examples/SynchronizedLineChart/ Synchronized Brush}
