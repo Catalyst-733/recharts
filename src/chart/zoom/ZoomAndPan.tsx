@@ -1,11 +1,12 @@
 import * as React from 'react';
-import { CSSProperties, useMemo, useRef } from 'react';
+import { CSSProperties, useLayoutEffect, useMemo, useRef } from 'react';
 import { useIsPanorama } from '../../context/PanoramaContext';
-import { useAppSelector } from '../../state/hooks';
+import { useAppDispatch, useAppSelector } from '../../state/hooks';
 import { selectIsZoomSupported } from '../../state/selectors/zoomSelectors';
 import { resolveDefaultProps } from '../../util/resolveDefaultProps';
 import { ZoomViewport } from '../../util/zoom/viewport';
 import { DEFAULT_MAX_ZOOM, DEFAULT_ZOOM_FACTOR } from '../../util/zoom/zoomActions';
+import { addFullValueDomainOwner, removeFullValueDomainOwner } from '../../state/zoomSlice';
 import type { ZoomGestureKind } from '../../state/zoomSlice';
 import { ZoomGestureInstaller } from './ZoomGestureApi';
 import { useZoomGesture, useZoomGestureRegistration } from './useZoomApi';
@@ -189,6 +190,23 @@ function dragRegions(axisInteractions: boolean): ReadonlyArray<DragRegion> {
 }
 
 /**
+ * Keeps the value axis at the domain of all the data while the chart is zoomed. Without
+ * `ZoomAndPan` the value axis fits the visible data, the way it always has with a `Brush`.
+ */
+function useKeepFullValueDomain(id: string, inert: boolean): void {
+  const dispatch = useAppDispatch();
+  useLayoutEffect(() => {
+    if (inert) {
+      return undefined;
+    }
+    dispatch(addFullValueDomainOwner(id));
+    return () => {
+      dispatch(removeFullValueDomainOwner(id));
+    };
+  }, [dispatch, id, inert]);
+}
+
+/**
  * Zoom and pan for a cartesian chart, in one component. Add it as a child of the chart to turn on
  * wheel zoom, drag to pan, Shift + drag to zoom into a region, double-click reset, keyboard and
  * touch gestures. Switch gestures off or tune them with props.
@@ -199,8 +217,9 @@ function dragRegions(axisInteractions: boolean): ReadonlyArray<DragRegion> {
  * and changes the viewport from your own code, for example to start zoomed in, to react to changes,
  * or to keep the viewport in your app's state.
  *
- * A `Brush` in the same chart becomes an overview of the zoom viewport: it shows all the data, its
- * window follows the viewport, and dragging the window or its travellers pans and zooms the x axis.
+ * A `Brush` in the same chart pans and zooms the x axis smoothly instead of stopping on data points.
+ * With `ZoomAndPan` the value axis keeps the domain of all the data while zoomed; without it, the value
+ * axis fits the visible data, the way it does with a `Brush`.
  *
  * Polar charts, `FunnelChart`, `Sankey`, `SunburstChart` and `Treemap` cannot be zoomed yet: there
  * this component does nothing, and input such as the mouse wheel is left to the page.
@@ -223,6 +242,7 @@ export function ZoomAndPan(outsideProps: ZoomAndPanProps) {
     { Editor: BrushZoomEditor, maxZoom: props.maxZoom },
     isPanorama || !isZoomSupported,
   );
+  useKeepFullValueDomain(brushZoomId, isPanorama || !isZoomSupported);
   const { maxZoom, axisInteractions, zoomFactor, wheelPanStep, keyboardPanStep, pinchThreshold, onSelect } = props;
   const wheelBindings = gestureBindings(props.wheel, defaultZoomWheelBindings);
   const keyboardBindings = gestureBindings(props.keyboard, defaultZoomKeyboardBindings);

@@ -379,7 +379,7 @@ export function computeRadarPoints({
 }: {
   radiusAxis: RadiusAxisForRadar;
   angleAxis: AngleAxisForRadar;
-  displayedData: any[];
+  displayedData: ReadonlyArray<any>;
   dataKey: RadarProps['dataKey'];
   bandSize: number;
 }): RadarComposedData {

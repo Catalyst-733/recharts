@@ -1125,7 +1125,6 @@ export function computeArea({
   xAxis,
   yAxis,
   displayedData,
-  dataStartIndex,
   xAxisTicks,
   yAxisTicks,
   bandSize,
@@ -1138,7 +1137,6 @@ export function computeArea({
   xAxis: BaseAxisWithScale;
   yAxis: BaseAxisWithScale;
   displayedData: ChartData;
-  dataStartIndex: number;
   xAxisTicks: TickItem[];
   yAxisTicks: TickItem[];
   bandSize: number;
@@ -1153,7 +1151,7 @@ export function computeArea({
     let valueAsArray: ReadonlyArray<unknown> | undefined;
 
     if (hasStack) {
-      valueAsArray = stackedData[dataStartIndex + index];
+      valueAsArray = stackedData[index];
     } else {
       const rawValue = getValueByDataKey(entry, dataKey);
 

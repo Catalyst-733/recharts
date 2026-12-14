@@ -10,11 +10,11 @@ import type {
   BrushZoomEditorProps,
   BrushZoomWindow,
 } from '../../cartesian/brushZoomRegistry';
-import { isDimensionFlipped, primaryAxisId } from './useZoomApi';
+import { isDimensionFlipped } from './useZoomApi';
 import { useChartData } from '../../context/chartDataContext';
 import { selectChartLayout } from '../../context/chartLayoutContext';
 import { selectAxisScale } from '../../state/selectors/axisSelectors';
-import { selectAllXAxes } from '../../state/selectors/selectAllAxes';
+import { primaryAxisId, selectAllXAxes } from '../../state/selectors/selectAllAxes';
 import { getValueByDataKey } from '../../util/ChartUtils';
 import { isNumber } from '../../util/DataUtils';
 import type { ChartData } from '../../state/chartDataSlice';

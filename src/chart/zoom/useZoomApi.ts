@@ -11,7 +11,6 @@ import {
   ZoomGestureKind,
 } from '../../state/zoomSlice';
 import type { ZoomGestureSettings } from './zoomGestureSettings';
-import { AxisId, defaultAxisId } from '../../state/cartesianAxisSlice';
 import {
   selectBottomAxesOffset,
   selectChartOffsetInternal,
@@ -21,7 +20,7 @@ import {
 } from '../../state/selectors/selectChartOffsetInternal';
 import { selectAxisRangeWithReverse } from '../../state/selectors/axisSelectors';
 import { selectIsTooltipActive, selectActiveTooltipCoordinate } from '../../state/selectors/tooltipSelectors';
-import { selectAllXAxes, selectAllYAxes } from '../../state/selectors/selectAllAxes';
+import { primaryAxisId, selectAllXAxes, selectAllYAxes } from '../../state/selectors/selectAllAxes';
 import { mouseMoveAction } from '../../state/mouseEventsMiddleware';
 import { TooltipPortalContext } from '../../context/tooltipPortalContext';
 import { useId } from '../../util/useId';
@@ -30,10 +29,6 @@ import { AxisViewport, changedZoomViewport, FULL_VIEWPORT, viewportsEqual } from
 import { clampRatio, clampViewport, isRangeFlipped } from '../../util/zoom/viewportMath';
 import { panDimension, selectDimension, zoomDimension } from '../../util/zoom/zoomActions';
 import { axisIncludes, SelectionRect, ZoomGestureApi, ZoomGestureInstaller } from './ZoomGestureApi';
-
-export function primaryAxisId(axes: ReadonlyArray<{ id: AxisId }>): AxisId | undefined {
-  return axes.some(axis => axis.id === defaultAxisId) ? defaultAxisId : axes[0]?.id;
-}
 
 /**
  * Whether a dimension's primary axis is "flipped": its pixel range runs from high to low, i.e. the
